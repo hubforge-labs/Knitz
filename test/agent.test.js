@@ -150,10 +150,34 @@ test('plan-engine validates sequentially, executes with backups, and supports on
     assert.ok(good.operations.some((o) => o.op === 'create_folder' && o.relativeTarget === 'images'));
     assert.ok(good.operations.some((o) => o.op === 'move' && o.relativeDestination === 'images/loose.png'));
     assert.match(good.operations.find((o) => o.op === 'patch_text_file').diffPreview, /\+   return `Hi \$\{name\}!`;/);
+    // Diff line counts: patch (+1 -1), new helper.js (+1 -0), delete docs/notes.md (+0 -2)
+    assert.equal(good.operations.find((o) => o.op === 'patch_text_file').linesAdded, 1);
+    assert.equal(good.operations.find((o) => o.op === 'patch_text_file').linesRemoved, 1);
+    assert.equal(good.operations.find((o) => o.op === 'write_text_file').linesAdded, 1);
+    assert.equal(good.operations.find((o) => o.op === 'write_text_file').linesRemoved, 0);
+    assert.equal(good.operations.find((o) => o.op === 'delete_file').linesAdded, 0);
+    assert.equal(good.operations.find((o) => o.op === 'delete_file').linesRemoved, 2);
+    assert.equal(good.totalLinesAdded, 2);
+    assert.equal(good.totalLinesRemoved, 3);
 
     // Execute
     const execRes = await executor.execute(good);
     assert.equal(execRes.succeeded, true);
+    assert.equal(execRes.transaction.totalLinesAdded, 2);
+    assert.equal(execRes.transaction.totalLinesRemoved, 3);
+
+    const diffCtrl = new AgentController({ dataDir: journalDir });
+    diffCtrl.journalStore = journal;
+    const diffRes = diffCtrl.getTransactionDiff(execRes.transaction.id);
+    assert.equal(diffRes.ok, true);
+    assert.equal(diffRes.linesAdded, 2);
+    assert.equal(diffRes.linesRemoved, 3);
+    const patchedDiff = diffRes.files.find((f) => f.relativePath === 'src/index.js');
+    assert.ok(patchedDiff);
+    assert.ok(patchedDiff.rows.some((r) => r.kind === 'del' && r.text.includes('Hello ${name}')));
+    assert.ok(patchedDiff.rows.some((r) => r.kind === 'add' && r.text.includes('Hi ${name}!')));
+    assert.equal(diffCtrl.getTransactionDiff('tx_missing_nope').ok, false);
+    diffCtrl.flushConversations();
     assert.equal(fs.existsSync(path.join(root, 'images', 'loose.png')), true);
     assert.equal(fs.existsSync(path.join(root, 'loose.png')), false);
     assert.match(fs.readFileSync(path.join(root, 'src', 'index.js'), 'utf8'), /Hi \$\{name\}!/);
@@ -395,6 +419,154 @@ test('AgentController persists selected project dir, encrypts API keys via safeS
     assert.equal(ctrl2.getState().transport, 'api');
     assert.equal(ctrl2._decryptApiKey(), 'gsk_secret_123');
   } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('AgentController keeps conversations separate by folder and restores a selected conversation', async () => {
+  const firstFolder = makeTempWorkspace();
+  const secondFolder = makeTempWorkspace();
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-conversations-'));
+  let ctrl = null;
+  let reloaded = null;
+  let freshChats = 0;
+  try {
+    ctrl = new AgentController({
+      dataDir,
+      startFreshActiveChat: async () => { freshChats++; }
+    });
+    const selected = ctrl.selectDirectory(firstFolder);
+    assert.equal(selected.ok, true);
+    const firstConversationId = selected.state.conversationId;
+    ctrl.messages.push({
+      id: 'first-user',
+      role: 'user',
+      text: 'Inspect this folder',
+      timestamp: Date.now()
+    });
+    ctrl.messages.push({
+      id: 'first-image',
+      role: 'image_result',
+      text: 'Saved image',
+      dataUrl: 'data:image/png;base64,private-image-data'
+    });
+    ctrl.session = {
+      workspaceRoot: path.resolve(firstFolder),
+      messages: [
+        { role: 'system', content: 'system prompt' },
+        { role: 'user', content: 'Inspect this folder' }
+      ]
+    };
+    assert.equal(ctrl.flushConversations(), true);
+
+    const created = await ctrl.startNewConversation();
+    assert.equal(created.ok, true);
+    assert.notEqual(created.state.conversationId, firstConversationId);
+    assert.equal(created.state.messages.length, 0);
+    assert.equal(freshChats, 1);
+    ctrl.messages.push({
+      id: 'second-user',
+      role: 'user',
+      text: 'Start a separate thread',
+      timestamp: Date.now()
+    });
+    assert.equal(ctrl.flushConversations(), true);
+
+    const switchedFolder = ctrl.selectDirectory(secondFolder);
+    assert.equal(switchedFolder.ok, true);
+    assert.equal(switchedFolder.state.conversations.length, 1);
+    assert.equal(switchedFolder.state.messages.length, 0);
+
+    reloaded = new AgentController({ dataDir });
+    const returnedToFirstFolder = reloaded.selectDirectory(firstFolder);
+    assert.equal(returnedToFirstFolder.ok, true);
+    assert.equal(returnedToFirstFolder.state.conversationId, created.state.conversationId);
+    assert.equal(returnedToFirstFolder.state.messages[0].text, 'Start a separate thread');
+
+    const reopened = await reloaded.selectConversation(firstConversationId);
+    assert.equal(reopened.ok, true);
+    assert.equal(reopened.state.messages[0].text, 'Inspect this folder');
+    assert.equal(reopened.state.messages[1].dataUrl, undefined);
+    assert.deepEqual(reloaded._ensureSession().messages, [
+      { role: 'system', content: 'system prompt' },
+      { role: 'user', content: 'Inspect this folder' }
+    ]);
+
+    const isolatedFolder = reloaded.selectDirectory(secondFolder);
+    assert.equal(isolatedFolder.ok, true);
+    assert.equal(isolatedFolder.state.conversations.length, 1);
+    assert.equal(isolatedFolder.state.messages.length, 0);
+    assert.equal(reloaded.flushConversations(), true);
+    assert.equal(freshChats, 1);
+  } finally {
+    if (ctrl) ctrl.flushConversations();
+    if (reloaded) reloaded.flushConversations();
+    fs.rmSync(firstFolder, { recursive: true, force: true });
+    fs.rmSync(secondFolder, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('AgentController renames and deletes conversations only within their project folder', async () => {
+  const root = makeTempWorkspace();
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-conversation-actions-'));
+  let ctrl = null;
+  try {
+    ctrl = new AgentController({ dataDir });
+    const selected = await ctrl.selectWorkspaceFolder(root);
+    const firstId = selected.state.conversationId;
+    assert.equal(selected.state.projects.length, 1);
+    assert.equal(selected.state.projects[0].dir, path.resolve(root));
+    const second = await ctrl.startNewConversation();
+    const secondId = second.state.conversationId;
+
+    const renamed = ctrl.renameConversation(firstId, 'Planning thread', root);
+    assert.equal(renamed.ok, true);
+    assert.equal(renamed.state.projects[0].conversations.find((item) => item.id === firstId).title, 'Planning thread');
+    assert.equal(ctrl.renameConversation(firstId, 'Wrong folder', path.join(root, 'other')).ok, false);
+
+    const beforePinUpdatedAt = renamed.state.projects[0].conversations.find((item) => item.id === firstId).updatedAt;
+    const pinned = ctrl.setConversationPinned(firstId, true, root);
+    assert.equal(pinned.ok, true);
+    const pinnedItem = pinned.state.projects[0].conversations.find((item) => item.id === firstId);
+    assert.equal(pinnedItem.pinned, true);
+    assert.equal(pinnedItem.updatedAt, beforePinUpdatedAt);
+    assert.equal(ctrl.setConversationPinned(firstId, false, path.join(root, 'other')).ok, false);
+
+    const reloadedPinCtrl = new AgentController({ dataDir });
+    const reloadedConv = reloadedPinCtrl.getState().projects[0].conversations.find((item) => item.id === firstId);
+    assert.equal(reloadedConv.pinned, true);
+    reloadedPinCtrl.flushConversations();
+
+    const unpinned = ctrl.setConversationPinned(firstId, false, root);
+    assert.equal(unpinned.ok, true);
+    assert.equal(unpinned.state.projects[0].conversations.find((item) => item.id === firstId).pinned, false);
+
+    ctrl.busy = true;
+    const blocked = await ctrl.deleteConversation(secondId, root);
+    assert.equal(blocked.ok, false);
+    ctrl.busy = false;
+
+    const deletedActive = await ctrl.deleteConversation(secondId, root);
+    assert.equal(deletedActive.ok, true);
+    assert.equal(deletedActive.state.conversationId, firstId);
+    assert.equal(deletedActive.state.conversations.length, 1);
+
+    const deletedLast = await ctrl.deleteConversation(firstId, root);
+    assert.equal(deletedLast.ok, true);
+    assert.equal(deletedLast.state.conversationId, null);
+    assert.equal(deletedLast.state.conversations.length, 0);
+    const rejectedPrompt = await ctrl.sendPrompt('This should not be lost');
+    assert.equal(rejectedPrompt.ok, false);
+    assert.match(rejectedPrompt.error, /Start a conversation/);
+
+    const fresh = await ctrl.startNewConversation();
+    assert.equal(fresh.ok, true);
+    assert.notEqual(fresh.state.conversationId, firstId);
+    assert.notEqual(fresh.state.conversationId, secondId);
+  } finally {
+    if (ctrl) ctrl.flushConversations();
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
@@ -1026,6 +1198,7 @@ test('Direct-Chat Native Agent rotates cleanly on rate limit, shares ContextEngi
         return { ok: true, viewKey: `${payload.providerId}::${payload.accountId}`, providerId: payload.providerId, providerName: 'Claude' };
       }
     });
+
     ctrl.selectDirectory(root);
     ctrl.updateConfig({ directAgentEnabled: true, layoutMode: 'direct' });
 
@@ -1056,6 +1229,104 @@ test('Direct-Chat Native Agent rotates cleanly on rate limit, shares ContextEngi
     assert.deepEqual(syncedCalls[0], { providerId: 'claude', accountId: 'acct_2' });
     assert.equal(ctrl.isViewSeeded('claude::acct_2'), true);
     assert.equal(ctrl.isHandlingTurnForView('claude::acct_2'), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('AgentSession queues, summarizes, validates, and removes manual Web AI attachments', () => {
+  const session = new AgentSession({
+    client: { isWebViewClient: true },
+    workspaceRoot: process.cwd(),
+    planExecutor: null,
+    host: {}
+  });
+  const base64Data = Buffer.from('image bytes').toString('base64');
+  const previewDataUrl = 'data:image/png;base64,AAAA';
+  const queued = session.queueAttachments([{
+    filename: '../pasted-image.png',
+    mimeType: 'image/png',
+    base64Data,
+    previewDataUrl
+  }]);
+
+  assert.equal(queued.ok, true);
+  assert.equal(queued.attachments.length, 1);
+  assert.equal(queued.attachments[0].filename, 'pasted-image.png');
+  assert.equal(queued.attachments[0].bytes, Buffer.byteLength('image bytes'));
+  assert.equal(queued.attachments[0].previewDataUrl, previewDataUrl);
+  assert.equal(session.consumeQueuedAttachments()[0].base64Data, base64Data);
+  assert.deepEqual(session.getQueuedAttachmentSummaries(), []);
+
+  const next = session.queueAttachments([{
+    filename: 'notes.txt',
+    mimeType: 'text/plain',
+    base64Data,
+    previewDataUrl: 'data:text/html;base64,PHNjcmlwdD4='
+  }]);
+  assert.equal(next.attachments[0].previewDataUrl, null);
+  assert.equal(session.removeQueuedAttachment(next.attachments[0].id), true);
+  assert.deepEqual(session.getQueuedAttachmentSummaries(), []);
+  assert.equal(session.queueAttachments([{
+    filename: 'bad.txt',
+    mimeType: 'text/plain',
+    base64Data: 'not base64!'
+  }]).ok, false);
+
+  const apiSession = new AgentSession({
+    client: {},
+    workspaceRoot: process.cwd(),
+    planExecutor: null,
+    host: {}
+  });
+  assert.equal(apiSession.queueAttachments([{ filename: 'notes.txt', base64Data }]).ok, false);
+});
+
+test('AgentController queues picked files and pasted images for the Web AI chat composer', () => {
+  const root = makeTempWorkspace();
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-uploads-'));
+  try {
+    const previewDataUrl = 'data:image/png;base64,AAAA';
+    const controller = new AgentController({
+      dataDir,
+      createAttachmentPreview: (buffer, mimeType) => (
+        Buffer.isBuffer(buffer) && mimeType.startsWith('image/') ? previewDataUrl : null
+      )
+    });
+    controller.selectDirectory(root);
+
+    const picked = controller.queueAttachmentFiles([path.join(root, 'docs', 'notes.md')]);
+    assert.equal(picked.ok, true);
+    assert.equal(picked.state.queuedAttachments[0].filename, 'notes.md');
+    const imagePath = path.join(root, 'docs', 'preview.png');
+    fs.writeFileSync(imagePath, Buffer.from([1, 2, 3]));
+    const pickedImage = controller.queueAttachmentFiles([imagePath]);
+    assert.equal(pickedImage.ok, true);
+    assert.equal(pickedImage.state.queuedAttachments[1].previewDataUrl, previewDataUrl);
+
+    const rendererPreviewDataUrl = 'data:image/png;base64,BBBB';
+    const pasted = controller.queuePastedImages([{
+      mimeType: 'image/png',
+      base64Data: Buffer.from([1, 2, 3]).toString('base64'),
+      previewDataUrl: rendererPreviewDataUrl
+    }]);
+    assert.equal(pasted.ok, true);
+    assert.equal(pasted.state.queuedAttachments.length, 3);
+    assert.match(pasted.state.queuedAttachments[2].filename, /^pasted-image-[a-f0-9]+\.png$/);
+    assert.equal(pasted.state.queuedAttachments[2].previewDataUrl, rendererPreviewDataUrl);
+
+    const jpegPreviewDataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+    const pastedJpeg = controller.queuePastedImages([{
+      mimeType: 'image/png',
+      base64Data: Buffer.from([1, 2, 3]).toString('base64'),
+      previewDataUrl: jpegPreviewDataUrl
+    }]);
+    assert.equal(pastedJpeg.ok, true);
+    assert.equal(pastedJpeg.state.queuedAttachments[3].previewDataUrl, jpegPreviewDataUrl);
+
+    controller.updateConfig({ transport: 'api' });
+    assert.equal(controller.queueAttachmentFiles([path.join(root, 'docs', 'notes.md')]).ok, false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(dataDir, { recursive: true, force: true });
@@ -1116,5 +1387,73 @@ test('Agent edits keep Windows line breaks and the BOM, and never touch a file c
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(journalDir, { recursive: true, force: true });
+  }
+});
+
+test('AgentController.editAndResendMessage truncates turn history and resends edited prompt', async () => {
+  const root = makeTempWorkspace();
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-edit-'));
+  try {
+    const controller = new AgentController({ dataDir });
+    controller.selectDirectory(root);
+    const session = controller._ensureSession();
+    session.messages = [
+      { role: 'system', content: 'sys' },
+      { role: 'user', content: 'first prompt' },
+      { role: 'assistant', content: 'first reply' },
+      { role: 'user', content: 'second prompt' },
+      { role: 'assistant', content: 'second reply' }
+    ];
+    controller.messages = [
+      { id: 'msg_u1', role: 'user', text: 'first prompt', timestamp: 1 },
+      { id: 'msg_a1', role: 'assistant', text: 'first reply', timestamp: 2 },
+      { id: 'msg_u2', role: 'user', text: 'second prompt', timestamp: 3 },
+      { id: 'msg_a2', role: 'assistant', text: 'second reply', timestamp: 4 }
+    ];
+
+    const emptyRes = await controller.editAndResendMessage({ messageId: 'msg_u2', text: '   ' });
+    assert.equal(emptyRes.ok, false);
+    assert.equal(controller.messages.length, 4);
+
+    const missingRes = await controller.editAndResendMessage({ messageId: 'msg_nope', text: 'x' });
+    assert.equal(missingRes.ok, false);
+    assert.equal(controller.messages.length, 4);
+
+    controller.busy = true;
+    const busyRes = await controller.editAndResendMessage({ messageId: 'msg_u2', text: 'edited' });
+    assert.equal(busyRes.ok, false);
+    controller.busy = false;
+
+    const sent = [];
+    controller.sendPrompt = async (txt) => {
+      sent.push(txt);
+      controller.messages.push({ id: 'msg_u2_new', role: 'user', text: txt, timestamp: 5 });
+      return { ok: true, state: controller.getState() };
+    };
+
+    const editRes = await controller.editAndResendMessage({ messageId: 'msg_u2', text: '  second edited  ' });
+    assert.equal(editRes.ok, true);
+    assert.deepEqual(sent, ['second edited']);
+    assert.deepEqual(controller.messages.map((m) => m.text), ['first prompt', 'first reply', 'second edited']);
+    assert.deepEqual(session.messages.map((m) => m.content), ['sys', 'first prompt', 'first reply']);
+
+    // Fallback by userOrdinal when messageId is absent
+    controller.messages = [
+      { role: 'user', text: 'legacy 1', timestamp: 1 },
+      { role: 'assistant', text: 'legacy reply 1', timestamp: 2 }
+    ];
+    session.messages = [
+      { role: 'system', content: 'sys' },
+      { role: 'user', content: 'legacy 1' },
+      { role: 'assistant', content: 'legacy reply 1' }
+    ];
+    const ordRes = await controller.editAndResendMessage({ userOrdinal: 0, text: 'legacy updated' });
+    assert.equal(ordRes.ok, true);
+    assert.deepEqual(controller.messages.map((m) => m.text), ['legacy updated']);
+    assert.deepEqual(session.messages.map((m) => m.content), ['sys']);
+    controller.flushConversations();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
