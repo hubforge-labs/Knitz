@@ -53,10 +53,12 @@
 // Copy a download checksum, with short feedback on the button.
 (() => {
   const timers = new WeakMap();
+  const labels = new WeakMap();
   document.addEventListener('click', async (event) => {
     const button = event.target.closest('.copy-hash');
     if (!button) return;
-    const label = button.getAttribute('aria-label');
+    if (!labels.has(button)) labels.set(button, button.getAttribute('aria-label'));
+    const label = labels.get(button);
     clearTimeout(timers.get(button));
     try {
       await navigator.clipboard.writeText(button.dataset.copy);
@@ -68,7 +70,8 @@
     }
     timers.set(button, setTimeout(() => {
       button.textContent = 'Copy';
-      button.setAttribute('aria-label', label);
+      if (label !== null) button.setAttribute('aria-label', label);
+      else button.removeAttribute('aria-label');
     }, 2000));
   });
 })();
