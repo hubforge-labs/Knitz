@@ -19,6 +19,8 @@ const {
 } = require('../src/providers/dom-heuristics');
 const {
   getSelectors,
+  canPageHaveComposer,
+  isLoginRedirectPath,
   sanitizeSelectorString,
   sanitizeSelectorOverrides,
   setSelectorOverrides,
@@ -155,6 +157,61 @@ test('scoreComposerCandidate selects obfuscated chat composer over search bar, s
   assert.ok(modalInput < 0);
   assert.ok(disabledComposer < 0);
   assert.ok(realComposer > topSearchBox && realComposer > sidebarInput && realComposer > modalInput);
+});
+
+test('sign-in fields are never picked as the chat composer', () => {
+  const rect = { left: 430, top: 400, right: 850, bottom: 444, width: 420, height: 44 };
+  const score = (extra) => scoreComposerCandidate({ tagName: 'INPUT', type: 'text', rect, ...extra }, { width: 1280, height: 800 });
+
+  for (const field of [
+    { placeholder: 'Enter code' },
+    { ariaLabel: 'Enter verification code' },
+    { name: 'verification_code' },
+    { id: 'login-otp' },
+    { placeholder: 'Email address' },
+    { name: 'username' },
+    { placeholder: '请输入验证码' },
+    { autocomplete: 'one-time-code' },
+    { inputMode: 'numeric' }
+  ]) {
+    assert.ok(score(field) < 0, JSON.stringify(field));
+  }
+
+  // Real chat boxes still win, even when their hint mentions code or email
+  assert.ok(score({ placeholder: 'Ask anything' }) > 24);
+  assert.ok(score({ tagName: 'TEXTAREA', type: '', placeholder: 'Ask about code or draft an email' }) > 24);
+});
+
+test('only the AI site itself, outside its sign-in pages, can hold the composer', () => {
+  for (const [provider, host, pathname] of [
+    ['claude', 'claude.ai', '/login'],
+    ['claude', 'claude.ai', '/signup'],
+    ['claude', 'claude.ai', '/magic-link'],
+    ['gpt', 'chatgpt.com', '/auth/login'],
+    ['gpt', 'auth.openai.com', '/email-verification'],
+    ['gpt', 'auth0.openai.com', '/u/login'],
+    ['gemini', 'accounts.google.com', '/v3/signin/challenge'],
+    ['deepseek', 'chat.deepseek.com', '/sign_in'],
+    ['qwen', 'chat.qwen.ai', '/auth'],
+    ['grok', 'accounts.x.ai', '/sign-in'],
+    ['grok', 'grok.com', '/sign-in']
+  ]) {
+    assert.equal(isLoginRedirectPath(provider, host, pathname), true, `${host}${pathname}`);
+    assert.equal(canPageHaveComposer(provider, host, pathname), false, `${host}${pathname}`);
+  }
+  assert.equal(canPageHaveComposer('claude', 'login.example.com', '/new'), false);
+
+  for (const [provider, host, pathname] of [
+    ['claude', 'claude.ai', '/new'],
+    ['claude', 'claude.ai', '/chat/12345678-abcd'],
+    ['gpt', 'chatgpt.com', '/'],
+    ['gemini', 'gemini.google.com', '/u/1/app'],
+    ['deepseek', 'chat.deepseek.com', '/'],
+    ['qwen', 'chat.qwen.ai', '/'],
+    ['grok', 'grok.com', '/']
+  ]) {
+    assert.equal(canPageHaveComposer(provider, host, pathname), true, `${host}${pathname}`);
+  }
 });
 
 test('scoreSendButtonCandidate selects behavioral icon-only send button and rejects attach/mic/stop buttons', () => {

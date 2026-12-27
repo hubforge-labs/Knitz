@@ -31,6 +31,7 @@ const {
   isExpandedLeftSidebarRect,
   isElementToggleActive,
   isLoginRedirectPath,
+  canPageHaveComposer,
   SIGN_IN_BUTTON_TEXT
 } = require('./providers/selectors');
 const {
@@ -1432,13 +1433,7 @@ function hideHandoffOverlay({ notifyShell = true } = {}) {
 }
 
 function isLoginHost(hostname, pathname) {
-  if (hostname === 'accounts.google.com') return true;
-  if (hostname === 'auth.openai.com' || hostname === 'auth0.openai.com') return true;
-  if (hostname.endsWith('claude.ai') && pathname.startsWith('/login')) return true;
-  if (hostname.endsWith('chatgpt.com') && pathname.includes('/auth')) return true;
-  if (hostname === 'chat.deepseek.com' && /^\/(sign_in|sign_up)/.test(pathname)) return true;
-  if (hostname === 'chat.qwen.ai' && pathname.startsWith('/auth')) return true;
-  if (hostname === 'accounts.x.ai') return true;
+  if (isLoginRedirectPath(PROVIDER_ID, hostname, pathname)) return true;
   const providerId = providerForHostname(hostname);
   if (
     providerId === PROVIDER_ID &&
@@ -3199,6 +3194,9 @@ function captureFileListAsAssets(fileList, kind = 'uploaded') {
 
 function findComposerElement() {
   if (!document) return null;
+  const { hostname, pathname } = window.location;
+  // On a sign-in page the "best" text field is the email or one-time code box, never a chat box
+  if (!canPageHaveComposer(PROVIDER_ID, hostname, pathname)) return null;
   // Tier 1: verified remote overrides + bundled selectors (piercing open Shadow DOM)
   for (const sel of getSelectors('composer', window.location.hostname)) {
     const matches = querySelectorAllDeep(document, sel);
@@ -3209,7 +3207,9 @@ function findComposerElement() {
     }
   }
 
-  // Tier 2: geometric + semantic heuristic fallback when provider selectors change
+  // Tier 2: geometric + semantic heuristic fallback when provider selectors change.
+  // This is a guess, so only make it on known chat pages.
+  if (!isChatPagePath(PROVIDER_ID, pathname)) return null;
   const viewport = {
     width: window.innerWidth || 1280,
     height: window.innerHeight || 800
@@ -3230,6 +3230,8 @@ function findComposerElement() {
       disabled: Boolean(el.disabled || el.getAttribute?.('aria-disabled') === 'true'),
       readOnly: Boolean(el.readOnly || el.getAttribute?.('aria-readonly') === 'true'),
       type: el.getAttribute?.('type') || '',
+      autocomplete: el.getAttribute?.('autocomplete') || '',
+      inputMode: el.getAttribute?.('inputmode') || '',
       ariaLabel: el.getAttribute?.('aria-label') || '',
       placeholder: el.getAttribute?.('placeholder') || el.getAttribute?.('data-placeholder') || '',
       name: el.getAttribute?.('name') || '',
@@ -3270,7 +3272,9 @@ function findSendButton(editor = null, { disabledBeforeTyping = null } = {}) {
   if (!document) return null;
   // Tier 1: verified remote overrides + bundled selectors (piercing open Shadow DOM)
   for (const sel of getSelectors('sendButton', window.location.hostname)) {
-    const btn = querySelectorDeep(document, sel);
+    // Skip pop-ups: the submit button of a sign-in dialog is not the chat's Send button
+    const btn = querySelectorAllDeep(document, sel)
+      .find((el) => !(el.closest && el.closest('[role="dialog"], dialog, [aria-modal="true"]')));
     if (btn && !btn.disabled && String(btn.getAttribute?.('aria-disabled') || '').toLowerCase() !== 'true' && isElementVisible(btn)) {
       return btn;
     }
@@ -4622,11 +4626,17 @@ function installInteractionListeners() {
     }
   }, true);
 
+  // Typing is only ever changed on known chat pages, so settings and sign-in forms stay untouched
+  const isOnChatPage = () =>
+    canPageHaveComposer(PROVIDER_ID, window.location.hostname, window.location.pathname) &&
+    isChatPagePath(PROVIDER_ID, window.location.pathname);
+
   // 2. Intercept Enter in composer for Direct-Chat Agent or Just-In-Time smart context handoff
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) {
       return;
     }
+    if (!isOnChatPage()) return;
     const editor = findComposerElement();
     if (!editor) return;
     if (editor === e.target || editor.contains(e.target)) {
@@ -4657,7 +4667,10 @@ function installInteractionListeners() {
     if (handoffInProgress || Date.now() < handoffBypassUntil) {
       return;
     }
-    const sendBtn = findSendButton();
+    if (!isOnChatPage()) return;
+    const editor = findComposerElement();
+    if (!editor) return;
+    const sendBtn = findSendButton(editor);
     if (sendBtn && (sendBtn === e.target || sendBtn.contains(e.target))) {
       if (directAgentMeta.enabled) {
         interceptPromptSendForDirectAgent(e);

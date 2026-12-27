@@ -18,6 +18,10 @@ const MAX_SHADOW_DEPTH = 10;
 const SEARCH_HINT_RE = /\b(?:search|filter|find|lookup|query\s+history)\b|搜索|查找/i;
 const COMPOSER_POSITIVE_RE = /\b(?:message|prompt|ask|reply|chat|type\s+here|write\s+a|how\s+can\s+i\s+help|talk\s+to|anything|enter\s+a\s+prompt)\b|发送消息|输入|提问/i;
 
+// Labels of single-line sign-in fields (email, password, one-time code)
+const CREDENTIAL_HINT_RE = /\b(?:otp|totp|2fa|mfa|pin|code|passcode|password|one time|verification|verify|e ?mail|user ?name|phone)\b|验证码|密码|邮箱|手机号/i;
+const CREDENTIAL_AUTOCOMPLETE_RE = /\b(?:one-time-code|username|email|tel|current-password|new-password)\b/i;
+
 const SEND_POSITIVE_RE = /\b(?:send|submit|ask|enter|arrow[-_\s]?up|paper[-_\s]?plane)\b|发送|提交/i;
 const NON_SEND_BUTTON_RE = /\b(?:attach|upload|file|image|photo|camera|voice|mic|microphone|audio|speak|dictate|record|search|web|browse|browse\s+web|close|cancel|dismiss|stop|pause|abort|halt|copy|copied|edit|rename|delete|remove|trash|setting|gear|cog|sidebar|menu|drawer|collapse|expand|toggle|model|switch|think|thinking|reason|reasoning|deepthink|deep\s*research|tools?|plus|add|new\s+chat|share|export|download|feedback|thumb|like|dislike|helpful|report|help|info|profile|account|avatar|sign|login|logout|upgrade|plan|pricing|emoji|sticker|prompt\s+library|temporary|incognito)\b|上传|附件|语音|麦克风|搜索|关闭|取消|停止|复制|编辑|删除|设置|侧边栏|菜单|模型|思考|新建|分享|下载/i;
 
@@ -152,6 +156,8 @@ function querySelectorAllDeep(root, selector) {
  *   disabled?: boolean,
  *   readOnly?: boolean,
  *   type?: string,
+ *   autocomplete?: string,
+ *   inputMode?: string,
  *   ariaLabel?: string,
  *   placeholder?: string,
  *   name?: string,
@@ -186,6 +192,11 @@ function scoreComposerCandidate(candidate, viewport = { width: 1280, height: 800
   if (rect.bottom <= 0 || rect.top >= vh || rect.right <= 0 || rect.left >= vw) return -1000;
 
   const meta = `${candidate.ariaLabel || ''} ${candidate.placeholder || ''} ${candidate.name || ''} ${candidate.id || ''}`.trim();
+  if (tag === 'INPUT') {
+    if (CREDENTIAL_AUTOCOMPLETE_RE.test(candidate.autocomplete || '')) return -1000;
+    if (/^(?:numeric|decimal|tel|email)$/i.test(candidate.inputMode || '')) return -1000;
+    if (CREDENTIAL_HINT_RE.test(meta.replace(/[_-]+/g, ' '))) return -1000;
+  }
   if (type === 'search' || SEARCH_HINT_RE.test(meta)) return -500;
   if (candidate.inNavOrAside || candidate.inHeader) return -400;
   if (candidate.inDialog) return -250;
