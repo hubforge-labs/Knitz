@@ -3,7 +3,7 @@
 <!--
   Maintainer guide:
   Write each version's notes in plain, friendly, everyday language that non-technical users
-  can understand at a glance — focus on what changed for them, not internal code or Git details.
+  can understand at a glance. Focus on what changed for them, not internal code or Git details.
 
   - Knitz automatically reads this file when checking for updates from source.
   - When publishing a new GitHub Release, copy the version's section below directly into
@@ -12,19 +12,25 @@
 
 Plain-language highlights of each Knitz update.
 
-## Not released yet
+## v2.3.2
 
+Knitz 2.3.2 fixes **Claude sign-in with an emailed code**, brings **fuller, more reliable AI replies**, and adds an **easier way to find extra tools for the Agent**.
+
+- **Claude sign-in codes work:** Knitz could add its own hidden instructions in front of the code you typed, so Claude refused it. Knitz now leaves sign-in pages and AI settings pages alone.
 - **Sign-in pages show up:** signing in, continuing a project and sending a handoff now open the page you need instead of leaving it hidden.
 - **Fuller replies:** tables, links, maths, code blocks and nested lists now come through from the AI.
 - **Claude and ChatGPT page changes:** replies are read correctly again with their new layouts.
 - **Cleaner chat screen:** Extended Thinking is a normal menu choice, the outer frame around the message box is gone, the preview bar is tidier, and the extra dots before labels are removed.
 - **Clearer Firefox sign-in:** Knitz now says when it opens a separate, empty Firefox, and that your own logins are unchanged.
+- **Find extra tools for the Agent:** a new Browse tab lets you search a public list of tools. Picking one fills in the form for you, and nothing is added until you say so.
+- **Arrange the left sidebar:** drag the icons into the order you like, and Knitz remembers it.
+- **Agent options moved:** the options menu now sits at the top right of the Agent page.
 
 ## v2.3.1
 
 Knitz 2.3.1 fixes **Google sign-in browser blocks**, stops **internal handoff text from ever appearing as an AI reply**, refreshes the **Knitz Agent home screen**, and polishes **thinking indicators, tooltips, and the top bar chat list**.
 
-- **Reliable Google sign-in:** fixed an issue where Google could reject in-app sign-in as an unsafe browser — interactive Google sign-in screens and any in-page blocks now hand off straight to your real browser automatically.
+- **Reliable Google sign-in:** fixed an issue where Google could reject in-app sign-in as an unsafe browser. Interactive Google sign-in screens and any in-page blocks now hand off straight to your real browser automatically.
 - **No more echoed handoff headers:** fixed an issue where Knitz could capture your own outgoing handoff prompt instead of a short AI reply.
 - **Refreshed Knitz Agent home screen:** Agent now uses the same calm centered layout as Knitz Chat with its own distinctive look, featuring the Knitz logo with an **Agent** badge, **Knitz Agent** title, quick workspace pill, and one-click starter chips.
 - **Livelier thinking status & inline handoff alignment:** the thinking loader now cycles randomly through 20 friendly status phrases while the AI works, and `Continuing from …` aligns cleanly on the same row as the loader.
@@ -48,7 +54,7 @@ Knitz 2.3 brings **direct WebView mode for individual AIs**, **message actions o
 Knitz 2.2 delivers **dramatically faster responses**, **automatic error failover inside Knitz-V1**, **self-healing AI page detection with instant remote hotfixes**, a **minimal uncluttered chatbox with wrapped response cards, Copy, Retry, and arrival timestamps**, **rich previews for every attached file and image**, **active-AI-synced collapsible chat history**, **direct email error reporting to `support@hubforge.tech`**, **quiet background patch updates**, and a **fix for background window focus stealing**.
 
 ### Faster Responses & Zero Focus Stealing
-- **Pre-Warmed Background Sessions:** Knitz now pre-warms your next ready AI session in the background right after launch, when switching models, and when starting a new chat — cutting cold-start wait times dramatically.
+- **Pre-Warmed Background Sessions:** Knitz now pre-warms your next ready AI session in the background right after launch, when switching models, and when starting a new chat, which cuts cold-start wait times dramatically.
 - **Instant Event-Driven Delivery & Smooth 60 fps Streaming:** Replaced sluggish polling delays with instant element observation, zero-delay send detection, faster completion settling, and incremental live-card streaming so replies appear faster and stream smoothly even in long conversations.
 - **No More Unexpected Window Pop-Ups:** Fixed an issue where background AI sends or sign-in clicks could steal OS focus and pull Knitz over another app while you were waiting for a reply.
 
@@ -60,8 +66,8 @@ Knitz 2.2 delivers **dramatically faster responses**, **automatic error failover
 ### Cleaner Chatbox, Responses & Attachment Previews
 - **Minimal Single-Menu Chatbox:** Consolidated **Extended Thinking** (now with a compact inline toggle switch), **Writing Style**, and **Project** selection into one clean options menu next to **`+`**, showing compact removable chips only when an option is active.
 - **Wrapped AI Responses with Copy, Retry & Timestamps:** AI replies now sit in cleanly wrapped, comfortably padded cards with subtle **Copy** and **Retry** buttons and an arrival timestamp below every response, while removing the extra account pill from replies.
-- **Unwrapped Thinking Indicator & Animating Knitz Logo:** Moved the thinking indicator cleanly above the response card with no box wrapper — showing the animating Knitz logo and `[AI] is thinking…`. Enlarged the Knitz logo in the sidebar rail and fresh-chat hero, and replaced generic loading spinners across the app with the animating Knitz logo.
-- **Universal Attachment Previews:** Click any attached image or file — both in the composer tray and inside sent messages — to preview zoomable images, syntax/formatted text and JSON (with one-click copy), scrollable CSV/TSV tables, PDFs, audio/video players, and structured file cards.
+- **Unwrapped Thinking Indicator & Animating Knitz Logo:** Moved the thinking indicator cleanly above the response card with no box wrapper, showing the animating Knitz logo and `[AI] is thinking…`. Enlarged the Knitz logo in the sidebar rail and fresh-chat hero, and replaced generic loading spinners across the app with the animating Knitz logo.
+- **Universal Attachment Previews:** Click any attached image or file, in the composer tray or inside sent messages, to preview zoomable images, syntax/formatted text and JSON (with one-click copy), scrollable CSV/TSV tables, PDFs, audio/video players, and structured file cards.
 
 ### Active-AI History, Sidebar & Settings Refinements
 - **Synced & Collapsible History per AI:** **Knitz-V1** keeps its own independent history, while direct AIs (`Claude`, `Gemini`, `ChatGPT`, `DeepSeek`, `Qwen`, `Grok`) automatically sync and display that AI's conversations. Lists now collapse cleanly to **5** recent items with a **Show more / Show fewer** toggle so large histories stay tidy.
@@ -93,7 +99,7 @@ Knitz 2.1 introduces a **dedicated Knitz Chat tab & centered fresh-chat home scr
 - **Simple-List History with Long-Hover Summaries:** The History tab now uses a clean list layout with hover-only actions (Memory, Rename, Delete) and a long-hover summary preview popover.
 - **Streamlined Top Bar & Combined Agent Bar:** Removed the Back and Forward buttons, moved **Reload** to the furthest left side, moved **Add account** and **Settings** to the top bar, moved the **Update available** button to the sidebar, and combined Agent's controls into a single top bar cleanly separated from Knitz Chat.
 - **Consistent Spacing, Typography & Modals:** Harmonized font sizes, weights, safe sidebar padding, thin scrollbars, and modal styling across every tab and dialog.
-- **Confirmation Modals Everywhere:** Every destructive action—deleting chats, accounts, projects, files, scripts, MCP servers, clearing API keys, undoing edits, or running high-risk commands—now prompts with a consistent in-app confirmation modal.
+- **Confirmation Modals Everywhere:** Every destructive action (deleting chats, accounts, projects, files, scripts, MCP servers, clearing API keys, undoing edits, or running high-risk commands) now prompts with a consistent in-app confirmation modal.
 
 ### Legal & Privacy Transparency
 - **Clear Disclosures & Full Terms of Use:** Added full Terms of Use, Privacy Disclosure, and Limitation of Liability (readable anytime in Settings, the Knitz Chat menu, and the first-use disclosure) clearly stating that Knitz is a local software tool only, neither the app nor its developers have any access to your data, and neither are responsible or liable for anything that happens to your third-party accounts.
@@ -108,9 +114,9 @@ Knitz 2.0 is a major release introducing the **Knitz Chat** workspace, **per-con
 
 ### Highlights & New Features
 - **Knitz Chat Interface:** Chat directly inside Knitz's native workspace while prompts and responses route seamlessly through your local background browser sessions. When an account reaches its limit, Knitz-V1 automatically rotates across **Claude → Gemini → ChatGPT** in order and carries your conversation forward without losing context. Standalone third-party models (**DeepSeek**, **Qwen**, and **Grok**) remain separate outside the Knitz-V1 pool whenever you want to chat with them directly.
-- **Live Thinking, Flavor Text & Tool Activity:** See real-time reasoning summaries, provider status lines, live tool calls, and elapsed timers while an AI works — with clean collapsible summaries saved on completed replies so you always know what happened.
+- **Live Thinking, Flavor Text & Tool Activity:** See real-time reasoning summaries, provider status lines, live tool calls, and elapsed timers while an AI works, with clean collapsible summaries saved on completed replies so you always know what happened.
 - **Automatic Right-Sidebar Artifact Previews:** HTML, SVG, Markdown, code, and generated documents automatically open side by side in a sandboxed preview pane mid-stream and auto-save to your local artifacts folder (configurable in Settings).
-- **Chat History, Guaranteed Fresh Chats & Independent Memories:** Every **New Chat** starts completely clean without leaking outside AI memory. Each conversation in the new **History** tab maintains its own independent, auto-compacted **Memory** summary that you can inspect, edit, or clear at any time — giving any resumed session focused context without cross-chat bleed.
+- **Chat History, Guaranteed Fresh Chats & Independent Memories:** Every **New Chat** starts completely clean without leaking outside AI memory. Each conversation in the new **History** tab maintains its own independent, auto-compacted **Memory** summary that you can inspect, edit, or clear at any time, giving any resumed session focused context without cross-chat bleed.
 - **Consistent Writing Style Across All AIs:** Choose a shared writing style preset (**Knitz Default**, **Concise**, **Detailed**, **Casual**, **Technical**, or **Off**) or add custom instructions in Settings so Claude, ChatGPT, Gemini, DeepSeek, Qwen, Grok, Website handoffs, and Agent Mode all speak in one consistent voice.
 - **Redesigned Dual-Column Rail Sidebar:** A permanent `54px` far-left Activity Rail keeps Knitz's logo, `+ New chat`, section icons (**History**, **Accounts**, **Projects**, **Agent** with corner badges), active model indicator, account switcher, and Settings anchored with zero layout jump when collapsing or expanding the detail drawer. Click the active rail icon again to retract the drawer.
 - **Minimal Breadcrumb Top Bar:** A streamlined `40px` Linear-style top bar aligned flush with the sidebar header (`Project / Chat title · Status`), with quick access to conversation **Memory**, routing & Website-view options (`⋯`), and window controls.
