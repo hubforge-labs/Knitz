@@ -12,13 +12,19 @@
 
 Plain-language highlights of each Knitz update.
 
-## Not released yet
+## v2.3.2
 
+Knitz 2.3.2 fixes **Claude sign-in with an emailed code**, brings **fuller, more reliable AI replies**, and adds an **easier way to find extra tools for the Agent**.
+
+- **Claude sign-in codes work:** Knitz could add its own hidden instructions in front of the code you typed, so Claude refused it. Knitz now leaves sign-in pages and AI settings pages alone.
 - **Sign-in pages show up:** signing in, continuing a project and sending a handoff now open the page you need instead of leaving it hidden.
 - **Fuller replies:** tables, links, maths, code blocks and nested lists now come through from the AI.
 - **Claude and ChatGPT page changes:** replies are read correctly again with their new layouts.
 - **Cleaner chat screen:** Extended Thinking is a normal menu choice, the outer frame around the message box is gone, the preview bar is tidier, and the extra dots before labels are removed.
 - **Clearer Firefox sign-in:** Knitz now says when it opens a separate, empty Firefox, and that your own logins are unchanged.
+- **Find extra tools for the Agent:** a new Browse tab lets you search a public list of tools. Picking one fills in the form for you, and nothing is added until you say so.
+- **Arrange the left sidebar:** drag the icons into the order you like, and Knitz remembers it.
+- **Agent options moved:** the options menu now sits at the top right of the Agent page.
 
 ## v2.3.1
 
