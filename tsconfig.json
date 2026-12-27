@@ -48,6 +48,8 @@
     "src/connectivity-helper.js",
     "src/ui/activity-groups.js",
     "src/agent/mission-state.js",
+    "src/ui/rail-order.js",
+    "src/ui/mcp-browse.js",
     "src/agent/chat-client.js",
     "src/agent/plan-engine.js",
     "src/ui/slash-menu.js",
