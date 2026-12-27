@@ -709,6 +709,9 @@ function isElementToggleActive(attrs = {}) {
   return false;
 }
 
+// Hosts that only ever show sign-in pages
+const AUTH_ONLY_HOSTS = ['accounts.google.com', 'auth.openai.com', 'auth0.openai.com', 'accounts.x.ai'];
+
 /**
  * True when the current hostname/pathname is a sign-in or authentication gate for `providerId`.
  * @param {string} providerId
@@ -719,14 +722,26 @@ function isElementToggleActive(attrs = {}) {
 function isLoginRedirectPath(providerId, hostname, pathname) {
   const host = String(hostname || '').toLowerCase();
   const p = String(pathname || '');
-  if (host === 'accounts.google.com' || host === 'auth.openai.com') return true;
-  if (providerId === 'claude' && host.endsWith('claude.ai') && /^\/(login|signup)(\/|$)/i.test(p)) return true;
+  if (AUTH_ONLY_HOSTS.includes(host)) return true;
+  if (providerId === 'claude' && host.endsWith('claude.ai') && /^\/(login|signup|magic-link)(\/|$)/i.test(p)) return true;
   if (providerId === 'gpt' && host.endsWith('chatgpt.com') && /^\/auth(\/|$)/i.test(p)) return true;
   if (providerId === 'gemini' && host.endsWith('gemini.google.com') && /^\/(signin|welcome)(\/|$)/i.test(p)) return true;
   if (providerId === 'deepseek' && /^\/(sign_in|sign_up)(\/|$)/i.test(p)) return true;
   if (providerId === 'qwen' && /^\/auth(\/|$)/i.test(p)) return true;
   if (providerId === 'grok' && /^\/(sign-in|sign-up|login)(\/|$)/i.test(p)) return true;
   return false;
+}
+
+/**
+ * True when the page may hold `providerId`'s chat box: the AI's own site, and not a sign-in page.
+ * Anything typed elsewhere (emails, passwords, one-time codes) must never be read or changed.
+ * @param {string} providerId
+ * @param {string} hostname
+ * @param {string} pathname
+ * @returns {boolean}
+ */
+function canPageHaveComposer(providerId, hostname, pathname) {
+  return providerForHostname(hostname) === providerId && !isLoginRedirectPath(providerId, hostname, pathname);
 }
 
 module.exports = {
@@ -743,6 +758,7 @@ module.exports = {
   isExpandedLeftSidebarRect,
   isElementToggleActive,
   isLoginRedirectPath,
+  canPageHaveComposer,
   providerForHostname,
   getSelectors,
   sanitizeSelectorString,
