@@ -143,11 +143,11 @@ function resolveToolLanguage(rawType, title, toolName) {
   const t = String(rawType || '').toLowerCase();
   if (t.includes('html')) return 'html';
   if (t.includes('css')) return 'css';
+  if (t.includes('json')) return 'json';
   if (t.includes('javascript') || t.includes('js') || t.includes('react')) return 'javascript';
   if (t.includes('typescript') || t.includes('ts')) return 'typescript';
   if (t.includes('svg')) return 'svg';
   if (t.includes('markdown') || t.includes('md')) return 'markdown';
-  if (t.includes('json')) return 'json';
   if (t.includes('sql')) return 'sql';
   if (t.includes('yaml') || t.includes('yml')) return 'yaml';
   if (t.includes('bash') || t.includes('sh') || toolName === 'bash') return 'bash';
