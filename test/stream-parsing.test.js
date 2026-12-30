@@ -187,3 +187,17 @@ test('isFileInputAcceptCompatible requires every file to match', () => {
     false,
   );
 });
+test('extractPartialToolJsonFields resolves json instead of javascript', () => {
+  const mimeRaw = JSON.stringify({
+    title: 'config',
+    type: 'application/json',
+    content: '{"ok":true}',
+  });
+  assert.equal(extractPartialToolJsonFields(mimeRaw, 'artifact').language, 'json');
+
+  const shortRaw = JSON.stringify({
+    language: 'json',
+    code: '{}',
+  });
+  assert.equal(extractPartialToolJsonFields(shortRaw).language, 'json');
+});
